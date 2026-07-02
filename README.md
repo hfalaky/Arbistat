@@ -1,11 +1,14 @@
-# PCA Statistical Arbitrage Bot
+# ArbiStat - PCA Statistical Arbitrage Bot
 
-A small Streamlit project centered on the xxx PCA statistical-arbitrage strategy supplied by the user.
+A Streamlit demo for a quantitative trading bot and statistical-arbitrage platform.
+The project presents the ArbiStat concept, runs a simplified PCA stat-arb backtest,
+and monitors a demo/paper-trading portfolio.
 
-The app has only three pages:
+The app has four pages:
 
-- **Home**: intentionally empty.
+- **Presentation**: project context, value proposition, method, and validation overview.
 - **Backtest**: simplified date-window backtest with an equity candlestick chart and the key metrics.
+- **Portefeuille**: portfolio monitoring view with capital, P&L, drawdown, exposure, positions, and recent rebalances.
 - **Signals**: a simple subscriber-facing signal log page with an Auto Mode toggle.
 
 ## Important note on QuantConnect replication
@@ -35,7 +38,7 @@ pip install -r requirements.txt
 ## Run the app
 
 ```bash
-streamlit run app.py
+python -m streamlit run app.py
 ```
 
 Each time the app runs, it checks the local CSV cache in `data_cache/` and updates market data through the current date using `yfinance`.

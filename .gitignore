@@ -2,5 +2,8 @@
 __pycache__/
 *.pyc
 .pytest_cache/
+pytest-cache-files-*/
 data_cache/*.csv
+data_cache/yfinance/
 !.gitkeep
+streamlit.*.log
