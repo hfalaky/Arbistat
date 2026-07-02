@@ -1,6 +1,6 @@
 # PCA Statistical Arbitrage Bot
 
-A small Streamlit project centered on the QuantConnect PCA statistical-arbitrage strategy supplied by the user.
+A small Streamlit project centered on the xxx PCA statistical-arbitrage strategy supplied by the user.
 
 The app has only three pages:
 
