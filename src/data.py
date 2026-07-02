@@ -27,6 +27,8 @@ class MarketData:
 CACHE_DIR = Path(__file__).resolve().parents[1] / "data_cache"
 CLOSE_CACHE = CACHE_DIR / "close.csv"
 VOLUME_CACHE = CACHE_DIR / "volume.csv"
+YFINANCE_CACHE = CACHE_DIR / "yfinance"
+STALE_TOLERANCE_DAYS = 3
 
 
 def today_date() -> date:
@@ -34,8 +36,6 @@ def today_date() -> date:
 
 
 def _normalize_index(df: pd.DataFrame) -> pd.DataFrame:
-    if df.empty:
-        return df
     out = df.copy()
     out.index = pd.to_datetime(out.index).tz_localize(None).normalize()
     out = out[~out.index.duplicated(keep="last")].sort_index()
@@ -84,6 +84,9 @@ def _download(symbols: list[str], start: date, end: date) -> MarketData:
     if not symbols:
         return MarketData(pd.DataFrame(), pd.DataFrame())
 
+    YFINANCE_CACHE.mkdir(parents=True, exist_ok=True)
+    yf.cache.set_cache_location(str(YFINANCE_CACHE))
+
     yf_end = end + timedelta(days=1)
     raw = yf.download(
         tickers=" ".join(symbols),
@@ -127,7 +130,7 @@ def ensure_market_data(
     volume = _read_cache(VOLUME_CACHE)
 
     missing_symbols = [s for s in symbol_list if s not in close.columns or s not in volume.columns]
-    needs_full_refresh = close.empty or volume.empty or missing_symbols
+    needs_full_refresh = close.empty or volume.empty
 
     if not needs_full_refresh:
         earliest = min(close.index.min().date(), volume.index.min().date())
@@ -136,10 +139,22 @@ def ensure_market_data(
 
     if needs_full_refresh:
         downloaded = _download(symbol_list, start, end)
-        close, volume = downloaded.close, downloaded.volume
+        if downloaded.close.empty or downloaded.volume.empty:
+            if close.empty or volume.empty:
+                raise ValueError(
+                    "No market data is available. Check your internet connection, then refresh the app."
+                )
+        else:
+            close, volume = downloaded.close, downloaded.volume
     else:
+        if missing_symbols:
+            downloaded_missing = _download(missing_symbols, start, end)
+            if not downloaded_missing.close.empty and not downloaded_missing.volume.empty:
+                close = pd.concat([close, downloaded_missing.close], axis=1)
+                volume = pd.concat([volume, downloaded_missing.volume], axis=1)
+
         latest = min(close.index.max().date(), volume.index.max().date())
-        if latest < end:
+        if latest < end - timedelta(days=STALE_TOLERANCE_DAYS):
             update_start = max(start, latest - timedelta(days=7))
             downloaded = _download(symbol_list, update_start, end)
             close = pd.concat([close, downloaded.close]).sort_index()
@@ -149,6 +164,9 @@ def ensure_market_data(
 
     close = _normalize_index(close).reindex(columns=symbol_list).dropna(axis=1, how="all")
     volume = _normalize_index(volume).reindex(columns=close.columns).dropna(axis=1, how="all")
+    if close.empty or volume.empty:
+        raise ValueError("No market data is available for the selected symbols and period.")
+
     close = close.loc[close.index.date >= start]
     volume = volume.loc[volume.index.date >= start]
 
