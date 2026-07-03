@@ -121,15 +121,18 @@ class MonthlyPcaBacktester:
                     changed = target_weights[target_weights.round(10) != current_weights.round(10)]
                     for symbol, new_weight in changed.items():
                         old_weight = float(current_weights.get(symbol, 0.0))
-                        if abs(float(new_weight) - old_weight) > 1e-10:
+                        new_weight = float(new_weight)
+                        if abs(new_weight - old_weight) > 1e-10:
                             trades.append(
                                 {
                                     "Date": dt.date().isoformat(),
                                     "Symbol": symbol,
                                     "Old Weight": old_weight,
-                                    "New Weight": float(new_weight),
-                                    "Turnover": abs(float(new_weight) - old_weight),
-                                    "Fee": equity * abs(float(new_weight) - old_weight) * fee_rate,
+                                    "New Weight": new_weight,
+                                    "Old Value": equity * old_weight,
+                                    "New Value": equity * new_weight,
+                                    "Turnover": abs(new_weight - old_weight),
+                                    "Fee": equity * abs(new_weight - old_weight) * fee_rate,
                                 }
                             )
                     current_weights = target_weights

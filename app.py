@@ -345,6 +345,88 @@ def render_stats_table(result) -> None:
     st.dataframe(stats, use_container_width=True, hide_index=True)
 
 
+def _trade_action(old_weight: float, new_weight: float) -> str:
+    if old_weight == 0 and new_weight > 0:
+        return "🟢 Ouverture"
+    if new_weight == 0 and old_weight > 0:
+        return "🔴 Cloture"
+    if new_weight > old_weight:
+        return "🟢 Renforcement"
+    return "🟠 Reduction"
+
+
+def render_trade_log(result) -> None:
+    st.subheader("Journal des trades")
+    st.caption(
+        "Chaque ligne est une decision prise automatiquement par le bot lors "
+        "d'un reequilibrage mensuel : quel titre, quand, et comment sa position a change."
+    )
+
+    if result.trades.empty:
+        st.info("Aucun trade sur cette periode.")
+        return
+
+    log = result.trades.copy()
+    log["Date"] = pd.to_datetime(log["Date"])
+    log["Action"] = [
+        _trade_action(old, new) for old, new in zip(log["Old Weight"], log["New Weight"])
+    ]
+    log = log.sort_values("Date", ascending=False).reset_index(drop=True)
+
+    log["Montant investi"] = log["New Value"] - log["Old Value"]
+    display = log.rename(
+        columns={
+            "Symbol": "Symbole",
+            "Old Weight": "Poids avant",
+            "New Weight": "Poids apres",
+            "Old Value": "Montant avant",
+            "New Value": "Montant apres",
+            "Fee": "Frais",
+        }
+    )
+    display["Poids avant"] = display["Poids avant"] * 100
+    display["Poids apres"] = display["Poids apres"] * 100
+    display = display[
+        [
+            "Date",
+            "Symbole",
+            "Action",
+            "Poids avant",
+            "Poids apres",
+            "Montant avant",
+            "Montant apres",
+            "Montant investi",
+            "Frais",
+        ]
+    ]
+
+    st.dataframe(
+        display,
+        use_container_width=True,
+        hide_index=True,
+        height=420,
+        column_config={
+            "Date": st.column_config.DateColumn("Date", format="DD/MM/YYYY"),
+            "Symbole": st.column_config.TextColumn("Symbole"),
+            "Action": st.column_config.TextColumn("Action"),
+            "Poids avant": st.column_config.NumberColumn("Poids avant", format="%.2f%%"),
+            "Poids apres": st.column_config.NumberColumn("Poids apres", format="%.2f%%"),
+            "Montant avant": st.column_config.NumberColumn("Montant avant", format="$%,.0f"),
+            "Montant apres": st.column_config.NumberColumn("Montant apres", format="$%,.0f"),
+            "Montant investi": st.column_config.NumberColumn("Montant investi", format="$%,.0f"),
+            "Frais": st.column_config.NumberColumn("Frais", format="$%.2f"),
+        },
+    )
+
+    csv_bytes = log.to_csv(index=False).encode("utf-8")
+    st.download_button(
+        "Telecharger le journal complet (CSV)",
+        data=csv_bytes,
+        file_name="arbistat_journal_trades.csv",
+        mime="text/csv",
+    )
+
+
 def render_backtest() -> None:
     today = today_date()
     default_start = date(2024, 1, 1)
@@ -377,6 +459,9 @@ def render_backtest() -> None:
 
     st.subheader("More Stats")
     render_stats_table(result)
+
+    st.divider()
+    render_trade_log(result)
 
 
 def render_portfolio() -> None:
@@ -473,10 +558,20 @@ def render_portfolio() -> None:
     if result.trades.empty:
         st.info("Aucun reequilibrage detecte sur cette fenetre.")
     else:
-        recent_trades = result.trades.tail(25).copy()
-        for column in ["Old Weight", "New Weight", "Turnover"]:
+        recent_trades = result.trades.tail(5).copy()
+        recent_trades = recent_trades.rename(
+            columns={
+                "Symbol": "Symbole",
+                "Old Weight": "Poids avant",
+                "New Weight": "Poids apres",
+                "Turnover": "Variation",
+                "Fee": "Frais",
+            }
+        )
+        for column in ["Poids avant", "Poids apres", "Variation"]:
             recent_trades[column] = recent_trades[column].map(lambda value: fmt_pct(float(value)))
-        recent_trades["Fee"] = recent_trades["Fee"].map(lambda value: fmt_money(float(value), 2))
+        recent_trades["Frais"] = recent_trades["Frais"].map(lambda value: fmt_money(float(value), 2))
+        recent_trades = recent_trades[["Date", "Symbole", "Poids avant", "Poids apres", "Variation", "Frais"]]
         st.dataframe(recent_trades, use_container_width=True, hide_index=True)
 
 
